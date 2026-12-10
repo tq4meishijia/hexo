@@ -46,12 +46,12 @@ MiniMax-M4 · routing group — auto/minimax-m4（1M）
 
 四、用 magpie 接入本网关
 
-本网关本身就是一台 magpie（Magpie Gateway）实例，所以"接入"有两种姿势，按需要选一种，不必都做：
+本网关本身就是一台 magpie（Magpie Gateway）实例，所以"接入"有两种姿势。**首选方式 A**：装一次 magpie、加一条上游，常用 agent 就能逐条命令切过来，不用到每个客户端里翻设置。方式 B 留给装不了 magpie 的场合——手机端、网页版、临时借用的电脑。
 
 | 方式 | 适合谁 | 代价 |
 | --- | --- | --- |
-| A 本地 magpie 挂远程网关 | 想统一管理、多 agent 共用、本地再做路由/限额 | 需装 magpie |
-| B OpenAI 兼容客户端直连 | 只想填个地址就能用 | 无，功能最基础 |
+| **A 本地 magpie 挂远程网关（首选）** | 想一条命令接管常用 agent，本地还能做路由与限额 | 需装 magpie |
+| B OpenAI 兼容客户端直连 | 装不了 magpie，或只想填个地址就能用 | 无，功能最基础 |
 
 一条原则：**密钥一人一条，不要共用**。共用一条等于共用额度和日志，出问题查不出是谁。
 
@@ -71,7 +71,11 @@ curl -s http://api.tq4me.cn/v1/models \
 
 4.2 方式 A：把远程网关加成本地 magpie 的上游（推荐）
 
-思路很简单——你本机的 magpie 继续管你的 agent，只是把"模型从哪来"指到远程网关。这样 Claude Code、Codex、Gemini 全都吃同一套路由组，本地还能加 fallback 和额度保护。
+推荐它的理由只有一条：**接入成本只付一次**。magpie 本来就认识本机上的主流 agent（Claude Code、Codex、Gemini CLI、OpenCode 等），把网关注册成上游之后，切换只是给每个 agent 执行一条命令——客户端配置、Base URL、密钥都不用逐个去填，也不会出现"三个工具配了三个版本、改了其中一个忘了另两个"的经典事故。
+
+思路很简单：你本机的 magpie 继续管你的 agent，只是把"模型从哪来"指到远程网关，于是所有 agent 共用同一套路由组，本地还能再加 fallback 与额度保护。
+
+**第一步：把网关注册成上游**
 
 ```bash
 # 1. 确认命令行可用；没有就按 App 里 Settings › About › Command line 的提示把 magpie 加进 PATH
@@ -88,18 +92,30 @@ magpie provider models tq4me
 magpie models | grep tq4me
 ```
 
-第 4 步的输出才是唯一权威的模型名。本文第二节写的是网关内的名字（如 `group/smart`），在本地 magpie 里引用时要带 provider 前缀：
+**第二步：把常用 agent 一键指过来**
+
+一条命令对应一个 agent，跑完即生效：
 
 ```bash
-# 让 Claude Code / Codex 走远程智能路由
-magpie claude tq4me/group/smart
-magpie codex  tq4me/group/smart
+magpie agents                        # 先看本机有哪些 agent、各自当前跑什么模型
+magpie claude tq4me/group/smart      # Claude Code
+magpie codex  tq4me/group/smart      # Codex
+magpie gemini tq4me/group/smart      # Gemini CLI
+```
 
-# 指定具体模型（名字以 magpie provider models tq4me 的输出为准）
+子任务可以单独指定模型，不必让主 agent 每次都临时点名：
+
+```bash
+magpie codex subagent_model tq4me/group/smart
+```
+
+模型名一律以第 4 步的输出为准。本文第二节写的是网关内的名字（如 `group/smart`），在本地 magpie 里引用时要带 provider 前缀；换具体模型同理：
+
+```bash
 magpie claude tq4me/auto/deepseek-v4.1-flash
 ```
 
-改完模型要**重启对应 agent** 才生效（agent 只在启动时读一次模型配置）。想退回原样：
+改完要**重启对应 agent** 才生效（agent 只在启动时读一次模型配置）。想退回原样，一条命令：
 
 ```bash
 magpie claude default
@@ -113,7 +129,7 @@ magpie provider fallback tq4me deepseek/deepseek-chat
 
 4.3 方式 B：任何 OpenAI 兼容客户端直连
 
-Base URL 填 `http://api.tq4me.cn/v1`，API Key 填 `gw-你的密钥`，模型名填第二节里任意一项（推荐 `group/smart`，它会自己挑模型）。
+装不了 magpie 时用这条，两步搞定。Base URL 填 `http://api.tq4me.cn/v1`，API Key 填 `gw-你的密钥`，模型名填第二节里任意一项（推荐 `group/smart`，它会自己挑模型）。
 
 最小验证：
 
